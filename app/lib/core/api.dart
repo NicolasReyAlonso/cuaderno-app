@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -28,6 +30,18 @@ class TokenStore {
 }
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
+
+/// Id de la cuenta del token (campo «sub» del JWT), sin preguntar al servidor. null si no se puede leer.
+String? tokenSubject(String token) {
+  final parts = token.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+    return payload is Map && payload['sub'] is String ? payload['sub'] as String : null;
+  } on FormatException {
+    return null;
+  }
+}
 
 /// Se dispara cuando el servidor responde 401: la sesión ha caducado.
 final unauthorizedProvider = StateProvider<int>((ref) => 0);

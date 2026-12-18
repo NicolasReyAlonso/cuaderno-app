@@ -50,8 +50,8 @@ class AuthController extends AsyncNotifier<bool> {
   Future<void> _signedIn(String token) async {
     await ref.read(tokenStoreProvider).write(token);
     state = const AsyncData(true);
-    // Primera descarga (y base local vacía si antes la usaba otra cuenta)
-    unawaited(ref.read(syncControllerProvider.notifier).onLogin());
+    // Primera descarga (la sincronización vacía antes la base local si era de otra cuenta)
+    unawaited(ref.read(syncControllerProvider.notifier).syncNow());
   }
 }
 

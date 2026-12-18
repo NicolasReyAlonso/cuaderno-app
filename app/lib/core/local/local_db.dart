@@ -128,7 +128,16 @@ class LocalDb extends _$LocalDb {
 
   Future<void> setMeta(String key, String value) => into(meta).insertOnConflictUpdate(MetaCompanion.insert(key: key, value: value));
 
-  /// Al cerrar sesión: otra cuenta no debe ver nada de esta.
+  /// La base pasa a ser de [userId]. Si era de otra cuenta (o no se sabe de cuál), se vacía antes:
+  /// sus cambios sin enviar no deben llegar a esta cuenta. Devuelve true si se vació.
+  Future<bool> claimFor(String userId) => transaction(() async {
+        if (await readMeta('user_id') == userId) return false;
+        await wipe();
+        await setMeta('user_id', userId);
+        return true;
+      });
+
+  /// Vacía la base entera (al borrar la cuenta o al entrar con otra): otra cuenta no debe ver nada de esta.
   Future<void> wipe() => transaction(() async {
         await delete(records).go();
         await delete(outbox).go();

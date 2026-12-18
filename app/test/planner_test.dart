@@ -160,4 +160,37 @@ void main() {
     final sl = p.slot(_d('2026-11-02'), 'torsoA', 1, 'press_banca', 'press_banca');
     expect((sl.repMin, sl.repMax, sl.lastDate), (5, 6, _d('2026-10-27')));
   });
+
+  test('al abrir una fecha con sesión guardada en otra semana, se abre esa semana', () {
+    Map<String, dynamic> slot(String ex) => {'exercise_id': ex, 'sets': 3, 'rep_min': 8, 'rep_max': 12, 'rest': '2 min', 'is_core': false};
+    Map<String, dynamic> day(int week, String key, int weekday, List<Map<String, dynamic>> slots) =>
+        {'week': week, 'key': key, 'weekday': weekday, 'name': key, 'short': '', 'focus': '', 'color': 'grey', 'position': 0, 'slots': slots};
+    final prog = LocalProgram.fromJson('u:abc', {
+      'name': 'Dos semanas',
+      'weeks': 2,
+      'days': [
+        day(1, 'torso', 2, [slot('press_banca')]),
+        day(2, 'torso', 2, [slot('press_banca'), slot('remo_barra')]),
+        day(2, 'pierna', 2, [slot('sentadilla_smith')]),
+      ],
+    }, mine: true);
+    final tuesday = _d('2026-10-20'); // por fecha toca la semana 1
+    var p = _planner(program: prog, startedOn: DateTime(2026, 10, 19));
+    expect(p.opening(tuesday, null), (week: 1, dayKey: null));
+
+    // Se eligió la semana 2 y se guardó: al volver ese día se abre la semana 2 con su día
+    final saved = p.sessionData(tuesday, 'torso', 2, [(slot: 'remo_barra', exercise: 'remo_barra', sets: _sets(60, 10, 3))]);
+    p = _planner(program: prog, startedOn: DateTime(2026, 10, 19), sessions: [LocalSession.fromJson(saved)]);
+    expect(p.opening(tuesday, null), (week: 2, dayKey: 'torso'));
+    expect(p.opening(tuesday, 'torso'), (week: 2, dayKey: 'torso'));
+    final plan = p.plan(tuesday, 'torso', week: p.opening(tuesday, null).week);
+    expect(plan.slots.firstWhere((s) => s.slotExerciseId == 'remo_barra').logged.length, 3); // las series no se pierden
+
+    // Otro día elegido sin sesión, otra fecha o una sesión de otro plan: lo que toca por fecha
+    expect(p.opening(tuesday, 'pierna'), (week: 1, dayKey: null));
+    expect(p.opening(_d('2026-10-27'), null), (week: 2, dayKey: null));
+    final other = LocalSession.fromJson({...saved, 'program_id': 'definicion-5d'});
+    p = _planner(program: prog, startedOn: DateTime(2026, 10, 19), sessions: [other]);
+    expect(p.opening(tuesday, null), (week: 1, dayKey: null));
+  });
 }

@@ -51,8 +51,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     _messageIsError = false;
   }
 
-  void _changeDay(String key) => setState(() {
+  /// Al elegir un día se queda la semana que se ve (si no, podría volver a la que toca por fecha).
+  void _changeDay(String key, int week) => setState(() {
         _dayKey = key;
+        _week = week;
         _draftKey = null;
       });
 
@@ -61,9 +63,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
         _draftKey = null;
       });
 
-  /// Día elegido; si no, el que toca hoy; si no está en esta semana, el de ese día de la semana o el primero.
-  ProgramDay _dayFor(List<ProgramDay> days, Today today) {
-    for (final key in [_dayKey, today.dayKey]) {
+  /// Día elegido; si no, el de la sesión guardada esa fecha ([savedKey]) o el que toca hoy; si no está
+  /// en esta semana, el de ese día de la semana o el primero.
+  ProgramDay _dayFor(List<ProgramDay> days, Today today, String? savedKey) {
+    for (final key in [_dayKey, savedKey, today.dayKey]) {
       final d = days.where((d) => d.key == key);
       if (d.isNotEmpty) return d.first;
     }
@@ -197,12 +200,14 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => _ErrorView(message: apiMessage(e), onRetry: () => ref.invalidate(todayProvider(_date))),
             data: (today) {
-              final week = (_week ?? today.week).clamp(1, cat.weeks);
+              // Sin semana elegida: la de la sesión guardada esa fecha, si la hay (ver Planner.opening)
+              final open = _week == null ? ref.watch(plannerProvider).value?.opening(_date, _dayKey) : null;
+              final week = (_week ?? open?.week ?? today.week).clamp(1, cat.weeks);
               final days = cat.daysOf(week);
               if (days.isEmpty) {
                 return _EmptyWeek(cat: cat, week: week, todayWeek: today.week, onWeek: _changeWeek);
               }
-              final day = _dayFor(days, today);
+              final day = _dayFor(days, today, open?.dayKey);
               final k = (date: _date, day: day.key, week: week);
               return Column(children: [
                 Expanded(
@@ -245,7 +250,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
                 for (final d in days)
                   ChoiceChip(
                     selected: d.key == day.key,
-                    onSelected: (_) => _changeDay(d.key),
+                    onSelected: (_) => _changeDay(d.key, week),
                     avatar: CircleAvatar(backgroundColor: dayColor(context, d.color), radius: 6),
                     label: Text(d.weekday != null ? '${dayNames[d.weekday! - 1]} · ${d.name}' : d.name),
                   ),

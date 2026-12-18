@@ -79,9 +79,18 @@ class SyncController extends Notifier<SyncStatus> {
   }
 
   Future<void> _run() async {
-    if (await ref.read(tokenStoreProvider).read() == null) return; // sin sesión
+    final token = await ref.read(tokenStoreProvider).read();
+    if (token == null) return; // sin sesión
+    final userId = tokenSubject(token);
+    if (userId == null) {
+      state = state.copyWith(error: 'No se reconoce tu sesión. Cierra sesión y vuelve a entrar.');
+      return;
+    }
     state = state.copyWith(syncing: true);
     try {
+      // Antes de enviar nada: si la base local es de la cuenta anterior, se vacía. Va aquí y no al
+      // iniciar sesión para que ninguna sincronización (al abrir, al volver a la app…) se adelante.
+      await ref.read(localDbProvider).claimFor(userId);
       await ref.read(syncEngineProvider).sync();
       state = SyncStatus(online: true, lastSync: DateTime.now());
     } on OfflineException {
@@ -89,22 +98,6 @@ class SyncController extends Notifier<SyncStatus> {
     } catch (e) {
       state = state.copyWith(syncing: false, error: apiMessage(e));
     }
-  }
-
-  /// Al iniciar sesión: si la base local es de otra cuenta, se vacía antes de descargar.
-  Future<void> onLogin() async {
-    final db = ref.read(localDbProvider);
-    try {
-      final me = await ref.read(dioProvider).get<Map<String, dynamic>>('/me');
-      final id = me.data!['id'] as String;
-      if (await db.readMeta('user_id') != id) {
-        await db.wipe();
-        await db.setMeta('user_id', id);
-      }
-    } catch (_) {
-      // Sin conexión justo tras iniciar sesión: se comprobará en la siguiente
-    }
-    await syncNow();
   }
 }
 

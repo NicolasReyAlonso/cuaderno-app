@@ -166,6 +166,19 @@ class Planner {
     return Today(week, program.weeks, day.isEmpty ? null : day.first.info.key);
   }
 
+  /// Con qué semana y día se abre [d] si no se elige semana. Si ese día hay una sesión guardada con
+  /// este plan (del día [dayKey] si se eligió uno; si no, de cualquiera), la suya, aunque se guardara
+  /// en otra semana: así no se muestra ni se vuelve a guardar con los ejercicios de otra semana.
+  /// Si no, la semana que toca por fecha y dayKey null (el día lo elige la pantalla).
+  ({int week, String? dayKey}) opening(DateTime d, String? dayKey) {
+    for (final s in sessions) {
+      if (_sameDay(s.date, d) && (dayKey == null || s.dayKey == dayKey) && s.programId == program.id && program.day(s.week, s.dayKey) != null) {
+        return (week: s.week, dayKey: s.dayKey);
+      }
+    }
+    return (week: currentWeek(startedOn, program.weeks, d), dayKey: null);
+  }
+
   /// Semana explícita, la de la sesión guardada ese día (si es de este plan) o la que toca por fecha.
   int resolveWeek(DateTime d, String dayKey, int? week) {
     if (week != null) {
